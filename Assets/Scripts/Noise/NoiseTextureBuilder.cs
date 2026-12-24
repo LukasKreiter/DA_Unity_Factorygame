@@ -8,7 +8,7 @@ public static class NoiseTextureBuilder
         Texture2D tex = new Texture2D(
             resolution,
             resolution,
-            TextureFormat.RGBA32,
+            TextureFormat.RGBAFloat, 
             false,
             true
         )

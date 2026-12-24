@@ -5,7 +5,7 @@ using UnityEngine;
 public class NoiseMeshGenerator : MonoBehaviour
 {
     [Header("Resolution")]
-    [Range(2, 512)]
+    [Range(2, 1024)]
     public int resolution = 128;
 
     [Header("Size")]
