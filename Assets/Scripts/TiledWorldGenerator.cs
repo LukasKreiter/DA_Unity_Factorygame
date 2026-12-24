@@ -41,6 +41,17 @@ public class TiledWorldGenerator : MonoBehaviour
 
     public void Generate()
     {
+        if (noiseSystem == null)
+        {
+            noiseSystem = GetComponent<NoiseSystem>();
+        }
+
+        // Unity does not guarantee Start() order between NoiseSystem and this
+        // component, so build the noise graph on demand instead of giving up.
+        if (noiseSystem != null && noiseSystem.GetOutputNode() == null)
+        {
+            noiseSystem.Rebuild();
+        }
         if (noiseSystem == null || noiseSystem.GetOutputNode() == null)
         {
             Debug.LogWarning("Noise graph not ready.");
