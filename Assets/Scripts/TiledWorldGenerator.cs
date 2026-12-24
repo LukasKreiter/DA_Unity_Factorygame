@@ -21,6 +21,7 @@ public class TiledWorldGenerator : MonoBehaviour
 
     private TerrainTile[,] tiles;
     private List<GameObject> tileObjects = new List<GameObject>();
+    private List<Mesh> tileMeshes = new List<Mesh>();
 
     void Awake()
     {
@@ -46,8 +47,6 @@ public class TiledWorldGenerator : MonoBehaviour
             noiseSystem = GetComponent<NoiseSystem>();
         }
 
-        // Unity does not guarantee Start() order between NoiseSystem and this
-        // component, so build the noise graph on demand instead of giving up.
         if (noiseSystem != null && noiseSystem.GetOutputNode() == null)
         {
             noiseSystem.Rebuild();
@@ -98,6 +97,7 @@ public class TiledWorldGenerator : MonoBehaviour
                 var mr = go.AddComponent<MeshRenderer>();
 
                 mf.sharedMesh = tile.mesh;
+                tileMeshes.Add(tile.mesh);
                 mr.sharedMaterial = material;
 
                 tileObjects.Add(go);
@@ -192,10 +192,73 @@ public class TiledWorldGenerator : MonoBehaviour
         for (int i = 0; i < tileObjects.Count; i++)
         {
             if (tileObjects[i] != null)
-                Destroy(tileObjects[i]);
+                DestroyTileObject(tileObjects[i]);
         }
 
         tileObjects.Clear();
+
+        // destroy tiles to prevent leaking on rebuild
+        for (int i = 0; i < tileMeshes.Count; i++)
+        {
+            if (tileMeshes[i] != null)
+                DestroyMesh(tileMeshes[i]);
+        }
+
+        tileMeshes.Clear();
         tiles = null;
     }
+
+    static void DestroyTileObject(GameObject go)
+    {
+#if UNITY_EDITOR
+        // destroy tiles in the editor
+        if (!Application.isPlaying)
+        {
+            DestroyImmediate(go);
+            return;
+        }
+#endif
+        Destroy(go);
+    }
+
+    static void DestroyMesh(Mesh mesh)
+    {
+#if UNITY_EDITOR
+        if (!Application.isPlaying)
+        {
+            DestroyImmediate(mesh);
+            return;
+        }
+#endif
+        Destroy(mesh);
+    }
 }
+
+#if UNITY_EDITOR
+
+// Generate Tiles inspector button
+[UnityEditor.CustomEditor(typeof(TiledWorldGenerator))]
+public class TiledWorldGeneratorEditor : UnityEditor.Editor
+{
+    public override void OnInspectorGUI()
+    {
+        DrawDefaultInspector();
+
+        TiledWorldGenerator generator = (TiledWorldGenerator)target;
+
+        GUILayout.Space(6);
+        if (GUILayout.Button("Generate Tiles"))
+        {
+            generator.Regenerate();
+
+            if (!Application.isPlaying)
+            {
+                UnityEditor.EditorUtility.SetDirty(generator);
+                UnityEditor.SceneManagement.EditorSceneManager
+                    .MarkSceneDirty(generator.gameObject.scene);
+            }
+        }
+    }
+}
+
+#endif
