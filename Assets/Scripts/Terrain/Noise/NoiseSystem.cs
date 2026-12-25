@@ -51,8 +51,7 @@ public class NoiseSystem : MonoBehaviour
         OnGraphBuilt?.Invoke(outputNode);
     }
 
-    // Manual entry point for the inspector button. Nothing exports automatically
-    // any more - OnValidate() used to re-run the whole graph on every tweak.
+    // inspector button
     public void ExportTexturesNow()
     {
 #if UNITY_EDITOR
@@ -331,26 +330,3 @@ public class NoiseSystem : MonoBehaviour
         }
     }
 }
-
-#if UNITY_EDITOR
-
-// Editor-only inspector. The EXR export no longer runs on its own -
-// it happens only when this button is pressed.
-[CustomEditor(typeof(NoiseSystem))]
-public class NoiseSystemEditor : Editor
-{
-    public override void OnInspectorGUI()
-    {
-        DrawDefaultInspector();
-
-        NoiseSystem system = (NoiseSystem)target;
-
-        GUILayout.Space(6);
-        if (GUILayout.Button("Generate and Export Textures"))
-        {
-            system.ExportTexturesNow();
-        }
-    }
-}
-
-#endif
