@@ -5,11 +5,20 @@ using UnityEngine;
 public class TiledWorldGenerator : MonoBehaviour
 {
     [Header("Tile Settings")]
+    [Min(0.01f)]
+    public float chunkSize = 12.5f;
+
+    [Tooltip("Tile count")]
+    [Min(1)]
     public int tilesX = 4;
+    [Min(1)]
     public int tilesY = 4;
 
     public int resolutionPerTile = 64;
-    public float worldSize = 50f; // size of total terrain in world units
+
+    [Header("Noise Domain")]
+    [Min(0.01f)]
+    public float noiseDomainSize = 50f;
 
     [Header("Height Settings")]
     public float heightMultiplier = 3f;
@@ -22,6 +31,29 @@ public class TiledWorldGenerator : MonoBehaviour
     private TerrainTile[,] tiles;
     private List<GameObject> tileObjects = new List<GameObject>();
     private List<Mesh> tileMeshes = new List<Mesh>();
+
+    // total world extent in world units
+    public Vector2 WorldExtent => new Vector2(chunkSize * tilesX, chunkSize * tilesY);
+
+    // absolute world position of a point inside a tile
+    public Vector2 TileWorldPosition(int tileX, int tileY, float localU, float localV)
+    {
+        return new Vector2(
+            (tileX * chunkSize) + (localU * chunkSize),
+            (tileY * chunkSize) + (localV * chunkSize)
+        );
+    }
+
+    // absolute world position over the fixed noise domain (world coordinates)
+    public Vector2 NoiseCoords(int tileX, int tileY, float localU, float localV)
+    {
+        Vector2 worldPos = TileWorldPosition(tileX, tileY, localU, localV);
+
+        return new Vector2(
+            worldPos.x / noiseDomainSize,
+            worldPos.y / noiseDomainSize
+        );
+    }
 
     void Awake()
     {
@@ -70,9 +102,6 @@ public class TiledWorldGenerator : MonoBehaviour
     {
         tiles = new TerrainTile[tilesX, tilesY];
 
-        // size per tile
-        float tileWorldSize = worldSize / tilesX;
-
         // node instance for all tiles
         var node = noiseSystem.GetOutputNode();
 
@@ -80,7 +109,7 @@ public class TiledWorldGenerator : MonoBehaviour
         {
             for (int tx = 0; tx < tilesX; tx++)
             {
-                TerrainTile tile = BuildTile(tx, ty, tileWorldSize, node);
+                TerrainTile tile = BuildTile(tx, ty, node);
                 tiles[tx, ty] = tile;
 
                 GameObject go = new GameObject($"Tile_{tx}_{ty}");
@@ -88,9 +117,9 @@ public class TiledWorldGenerator : MonoBehaviour
 
                 // positions tiles according to local space
                 go.transform.position = new Vector3(
-                    tx * tileWorldSize,
+                    tx * chunkSize,
                     0,
-                    ty * tileWorldSize
+                    ty * chunkSize
                 );
 
                 var mf = go.AddComponent<MeshFilter>();
@@ -105,9 +134,8 @@ public class TiledWorldGenerator : MonoBehaviour
         }
     }
 
-    TerrainTile BuildTile(int tileX, int tileY, float tileWorldSize, Node_Blueprint node)
+    TerrainTile BuildTile(int tileX, int tileY, Node_Blueprint node)
     {
-
         TerrainTile tile = new TerrainTile
         {
             x = tileX,
@@ -130,24 +158,19 @@ public class TiledWorldGenerator : MonoBehaviour
                 float localU = xIndex / (float)(res - 1);
                 float localV = yIndex / (float)(res - 1);
 
-                // Convert to global world position for noise sampling
-                float worldX = (tileX * tileWorldSize) + (localU * tileWorldSize);
-                float worldZ = (tileY * tileWorldSize) + (localV * tileWorldSize);
+                // dont normalise here, otherwise the world gets stretched
+                Vector2 noiseCoords = NoiseCoords(tileX, tileY, localU, localV);
 
-                // normalize to 0–1 range across entire world
-                float u = worldX / worldSize;
-                float vCoord = worldZ / worldSize;
+                float height = node.Evaluate(noiseCoords.x, noiseCoords.y);
 
-                float height = node.Evaluate(u, vCoord);
-
-                // mesh vertices are local (0 -> tileWorldSize) not worldX/worldZ, otherwise you'd offset them twice
+                // mesh vertices are local
                 vertices[vertIndex] = new Vector3(
-                    localU * tileWorldSize,
+                    localU * chunkSize,
                     height * heightMultiplier,
-                    localV * tileWorldSize
+                    localV * chunkSize
                 );
 
-                uvs[vertIndex] = new Vector2(u, vCoord);
+                uvs[vertIndex] = noiseCoords;
                 vertIndex++;
             }
         }
