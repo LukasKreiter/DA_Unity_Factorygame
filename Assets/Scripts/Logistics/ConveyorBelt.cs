@@ -1,24 +1,28 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-[RequireComponent(typeof(LineRenderer))]
 public class ConveyorBelt : MonoBehaviour, IItemReceiver, ITickable
 {
-    [SerializeField][Min(0.1f)] private float length = 5f;
     [SerializeField][Min(0.1f)] private float speed = 1f;
     [SerializeField][Min(0.1f)] private float itemSpacing = 0.5f;
     [SerializeField] private OutputPort from;
     [SerializeField] private InputPort to;
 
     private IItemReceiver target;
-    private LineRenderer lineRenderer;
 
-    private List<BeltItem> items = new List<BeltItem>();
+    private readonly List<BeltItem> items = new List<BeltItem>();
 
-    public Vector3 StartPoint => from.transform.position;
-    public Vector3 EndPoint => to.transform.position;
-    public float Length => length;
+    public BeltPath Path { get; private set; }
     public IReadOnlyList<BeltItem> Items => items;
+
+    private void Awake()
+    {
+        if (from != null && to != null)
+        {
+            Path = new BeltPath(from.transform.position, from.transform.forward,
+                                to.transform.position, to.transform.forward);
+        }
+    }
 
     private void OnEnable()
     {
@@ -31,29 +35,16 @@ public class ConveyorBelt : MonoBehaviour, IItemReceiver, ITickable
             TickManager.Instance.Unregister(this);
     }
 
-    private void Awake()
-    {
-        lineRenderer = GetComponent<LineRenderer>();
-    }
-
     private void Start()
     {
-        if (from != null)
+        if (Path == null)
         {
-            from.Connect(this);
+            Debug.LogWarning($"{name}: From oder To fehlt, das Band ist nicht verbunden.", this);
+            return;
         }
-        if (to != null)
-        {
-            Connect(to);
-        }
-        if (from != null && to != null)
-        {
-            length = Vector3.Distance(from.transform.position, to.transform.position);
 
-            lineRenderer.positionCount = 2;
-            lineRenderer.SetPosition(0, from.transform.position);
-            lineRenderer.SetPosition(1, to.transform.position);
-        }
+        from.Connect(this);
+        Connect(to);
     }
 
     public void Connect(IItemReceiver receiver)
@@ -63,38 +54,32 @@ public class ConveyorBelt : MonoBehaviour, IItemReceiver, ITickable
 
     public bool TryInsert(ItemData item)
     {
-        if (items.Count != 0 && items[items.Count-1].position < itemSpacing)
+        if (items.Count != 0 && items[items.Count - 1].position < itemSpacing)
         {
             return false;
         }
         items.Add(new BeltItem(item));
         return true;
     }
+
     public void Tick()
     {
-        float step = speed * TickManager.Instance.TickDuration;
-        float maxPosition;
-
-        for (int i = 0; i < items.Count; i++) {
-            if (i == 0)
-            {
-                maxPosition = length;
-            }
-            else {
-                maxPosition = items[i - 1].position - itemSpacing;
-            }
-            items[i].position = Mathf.Min(items[i].position + step, maxPosition);
-        }
-        if (items.Count == 0 || target == null) {
+        if (Path == null || items.Count == 0)
+        {
             return;
         }
-        if (items[0].position >= length)
+
+        float step = speed * TickManager.Instance.TickDuration;
+
+        for (int i = 0; i < items.Count; i++)
         {
-            if (target.TryInsert(items[0].item))
-            {
-                items.RemoveAt(0);
-            }
+            float maxPosition = i == 0 ? Path.Length : items[i - 1].position - itemSpacing;
+            items[i].position = Mathf.Min(items[i].position + step, maxPosition);
         }
 
+        if (target != null && items[0].position >= Path.Length && target.TryInsert(items[0].item))
+        {
+            items.RemoveAt(0);
+        }
     }
 }

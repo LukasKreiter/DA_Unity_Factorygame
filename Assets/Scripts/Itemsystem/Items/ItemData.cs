@@ -1,8 +1,6 @@
 using UnityEngine;
 
-// Ein Item (Rohstoff, Zwischen- oder Endprodukt).
-// Anlegen im Project-Fenster über: Create > Factory > Item
-// Der Asset-Name (z. B. "IronIngot") dient als eindeutige ID, etwa für Speicherstände.
+
 [CreateAssetMenu(fileName = "NewItem", menuName = "Factory/Item")]
 public class ItemData : ScriptableObject
 {
@@ -19,5 +17,6 @@ public class ItemData : ScriptableObject
     public Sprite Icon => icon;
     public int MaxStackSize => maxStackSize;
     public ItemForm Form => form;
+
     public Material Material => material;
 }
