@@ -14,7 +14,8 @@ public class TiledWorldGenerator : MonoBehaviour
     [Min(1)]
     public int tilesY = 4;
 
-    public int resolutionPerTile = 64;
+    [Min(1)]
+    public int verticesPerUnit = 32;
 
     [Header("Noise Domain")]
     [Min(0.01f)]
@@ -31,6 +32,22 @@ public class TiledWorldGenerator : MonoBehaviour
     private TerrainTile[,] tiles;
     private List<GameObject> tileObjects = new List<GameObject>();
     private List<Mesh> tileMeshes = new List<Mesh>();
+
+    // prevents a tile the gpu cant hold
+    const int MaxEdgeVertices = 4096;
+
+    // vertices along one edge of a tile, derived from world-space density
+    public int EdgeVertexCount
+    {
+        get
+        {
+            int res = Mathf.RoundToInt(chunkSize * verticesPerUnit) + 1;
+            return Mathf.Clamp(res, 2, MaxEdgeVertices);
+        }
+    }
+
+    // world-space distance between two neighbouring vertices
+    public float VertexSpacing => chunkSize / (EdgeVertexCount - 1);
 
     // total world extent in world units
     public Vector2 WorldExtent => new Vector2(chunkSize * tilesX, chunkSize * tilesY);
@@ -79,7 +96,7 @@ public class TiledWorldGenerator : MonoBehaviour
             noiseSystem = GetComponent<NoiseSystem>();
         }
 
-        if (noiseSystem != null && noiseSystem.GetOutputNode() == null)
+        if (noiseSystem != null && (noiseSystem.GetOutputNode() == null || noiseSystem.GraphNeedsRebuild()))
         {
             noiseSystem.Rebuild();
         }
@@ -142,7 +159,7 @@ public class TiledWorldGenerator : MonoBehaviour
             y = tileY
         };
 
-        int res = resolutionPerTile;
+        int res = EdgeVertexCount;
 
         Vector3[] vertices = new Vector3[res * res];
         Vector2[] uvs = new Vector2[res * res];
