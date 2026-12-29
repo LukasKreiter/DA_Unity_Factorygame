@@ -17,3 +17,4 @@ MonoBehaviour:
   icon: {fileID: 0}
   maxStackSize: 100
   form: 0
+  material: {fileID: 2100000, guid: 3a46500e7b536814e91bd86709f19663, type: 2}
