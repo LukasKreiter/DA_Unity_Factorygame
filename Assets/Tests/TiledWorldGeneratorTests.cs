@@ -11,9 +11,14 @@ public class TiledWorldGeneratorTests
 
     static TiledWorldGenerator MakeGenerator(int tilesX, int tilesY)
     {
+        return MakeGenerator(tilesX, tilesY, Chunk);
+    }
+
+    static TiledWorldGenerator MakeGenerator(int tilesX, int tilesY, float chunk)
+    {
         var go = new GameObject("TiledWorldGeneratorTests");
         var gen = go.AddComponent<TiledWorldGenerator>();
-        gen.chunkSize = Chunk;
+        gen.chunkSize = chunk;
         gen.tilesX = tilesX;
         gen.tilesY = tilesY;
         gen.noiseDomainSize = Domain;
@@ -145,6 +150,83 @@ public class TiledWorldGeneratorTests
         finally { Destroy(small); Destroy(large); }
     }
 
+    // ---- mesh density is a world-space constant ----
+
+    [Test]
+    public void VertexSpacingIsIndependentOfChunkSize()
+    {
+        // Regression guard: density used to be resolutionPerTile, so raising
+        // chunkSize coarsened the mesh and the terrain went faceted.
+        var fine = MakeGenerator(4, 4, 12.5f);
+        var coarseChunk = MakeGenerator(4, 4, 25f);
+        try
+        {
+            Assert.AreEqual(fine.VertexSpacing, coarseChunk.VertexSpacing, 1e-4f,
+                "vertex spacing changed with chunkSize - density is not world-space");
+        }
+        finally { Destroy(fine); Destroy(coarseChunk); }
+    }
+
+    [Test]
+    public void EdgeVertexCountGrowsWithChunkSizeSoDensityIsHeld()
+    {
+        var small = MakeGenerator(4, 4, 12.5f);
+        var large = MakeGenerator(4, 4, 25f);
+        try
+        {
+            Assert.AreEqual(
+                small.EdgeVertexCount * 2 - 1, large.EdgeVertexCount, 1,
+                "a double-size tile must hold twice the vertices, not the same");
+        }
+        finally { Destroy(small); Destroy(large); }
+    }
+
+    [Test]
+    public void VerticesPerUnitIsTheDensityKnob()
+    {
+        var gen = MakeGenerator(4, 4, 12.5f);
+        try
+        {
+            gen.verticesPerUnit = 16;
+            float sparse = gen.VertexSpacing;
+            gen.verticesPerUnit = 32;
+            float dense = gen.VertexSpacing;
+
+            Assert.Greater(sparse, dense,
+                "raising verticesPerUnit must tighten the mesh");
+            Assert.AreEqual(1f / 32f, dense, 1e-4f,
+                "spacing must equal one over verticesPerUnit");
+        }
+        finally { Destroy(gen); }
+    }
+
+    [Test]
+    public void EdgeVertexCountIsClampedToMeshLimit()
+    {
+        var gen = MakeGenerator(1, 1, 1000f);
+        try
+        {
+            gen.verticesPerUnit = 64; // 1000 * 64 = 64001, far past the cap
+            Assert.AreEqual(4096, gen.EdgeVertexCount,
+                "must clamp to the 4096 edge ceiling");
+            Assert.LessOrEqual(gen.EdgeVertexCount * gen.EdgeVertexCount, 16777216,
+                "clamped mesh must stay within 2^24 vertices");
+        }
+        finally { Destroy(gen); }
+    }
+
+    [Test]
+    public void EdgeVertexCountNeverBelowTwo()
+    {
+        var gen = MakeGenerator(1, 1, 0.01f);
+        try
+        {
+            gen.verticesPerUnit = 1;
+            Assert.AreEqual(2, gen.EdgeVertexCount,
+                "a degenerate tile must still produce a quad");
+        }
+        finally { Destroy(gen); }
+    }
     [Test]
     public void TileGridCoversExactlyTheWorldExtent()
     {

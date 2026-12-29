@@ -2,6 +2,9 @@ using UnityEngine;
 
 public static class Erode
 {
+    // give headroom to droplets by keeping the domain above the floor with room to spare
+    const float ErosionHeadroom = 0.15f;
+
     public static ErosionResult Run(
         ComputeShader shader,
         float[] sourceMap,
@@ -19,6 +22,29 @@ public static class Erode
             return new ErosionResult(sourceMap, new float[0]);
         }
 
+        float fieldMin = float.MaxValue;
+        float fieldMax = float.MinValue;
+
+        for (int i = 0; i < sourceMap.Length; i++)
+        {
+            if (sourceMap[i] < fieldMin) fieldMin = sourceMap[i];
+            if (sourceMap[i] > fieldMax) fieldMax = sourceMap[i];
+        }
+
+        float fieldRange = fieldMax - fieldMin;
+
+        // prevent division by 0 in case of perfectly flat field
+        if (fieldRange <= 0f)
+        {
+            return new ErosionResult(
+                (float[])sourceMap.Clone(),
+                new float[sourceMap.Length]);
+        }
+
+        // source -> [ErosionHeadroom, 1]
+        float toShaderScale = (1f - ErosionHeadroom) / fieldRange;
+        float toShaderOffset = ErosionHeadroom - fieldMin * toShaderScale;
+
         int kernel = shader.FindKernel("CSMain");
 
         int paddedSize = resolution + settings.brushRadius * 2;
@@ -26,18 +52,21 @@ public static class Erode
 
         float[] map = new float[totalSize];
         float[] flowMap = new float[totalSize];
-
-        for (int y = 0; y < resolution; y++)
+        
+        // replicate edge pixels so the field continues flat past its bounds 
+        for (int y = 0; y < paddedSize; y++)
         {
-            for (int x = 0; x < resolution; x++)
+            int srcY =
+                Mathf.Clamp(y - settings.brushRadius, 0, resolution - 1);
+
+            for (int x = 0; x < paddedSize; x++)
             {
-                int src = y * resolution + x;
+                int srcX =
+                    Mathf.Clamp(x - settings.brushRadius, 0, resolution - 1);
 
-                int dst =
-                    (y + settings.brushRadius) * paddedSize +
-                    (x + settings.brushRadius);
-
-                map[dst] = sourceMap[src];
+                map[y * paddedSize + x] =
+                    sourceMap[srcY * resolution + srcX] * toShaderScale +
+                    toShaderOffset;
             }
         }
 
@@ -147,7 +176,8 @@ public static class Erode
 
                 int dst = y * resolution + x;
 
-                finalMap[dst] = map[src];
+                // back out of the shaders domain into the noise graphs
+                finalMap[dst] = (map[src] - toShaderOffset) / toShaderScale;
                 finalFlow[dst] = flowMap[src];
             }
         }
