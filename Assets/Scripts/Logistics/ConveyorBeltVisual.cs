@@ -21,6 +21,11 @@ public class ConveyorBeltVisual : MonoBehaviour
             if (!cubes.ContainsKey(item))
             {
                 Transform cube = Instantiate(itemPrefab, transform).transform;
+
+                Material material = item.item.Material;
+                if (material != null)
+                    cube.GetComponent<Renderer>().sharedMaterial = material;
+
                 cubes.Add(item, cube);
             }
             cubes[item].position = Vector3.Lerp(belt.StartPoint, belt.EndPoint, item.position / belt.Length);

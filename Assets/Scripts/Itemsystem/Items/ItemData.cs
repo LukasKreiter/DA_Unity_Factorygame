@@ -11,6 +11,7 @@ public class ItemData : ScriptableObject
     [SerializeField] private Sprite icon;
     [SerializeField, Min(1)] private int maxStackSize = 100;
     [SerializeField] private ItemForm form = ItemForm.Solid;
+    [SerializeField] private Material material;
 
     public string Id => name;
     public string DisplayName => string.IsNullOrEmpty(displayName) ? name : displayName;
@@ -18,4 +19,5 @@ public class ItemData : ScriptableObject
     public Sprite Icon => icon;
     public int MaxStackSize => maxStackSize;
     public ItemForm Form => form;
+    public Material Material => material;
 }
